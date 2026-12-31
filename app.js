@@ -1,4 +1,4 @@
-// Inventario PWA - App principal + Carrito
+// Inventario PWA - App principal + Carrito (Bs)
 const PLATFORM_ORDER = ['PS5', 'PS4', 'NINTENDO 2', 'NINTENDO', 'XBOX', 'CONSOLAS', 'ACCESORIOS'];
 const PLATFORM_LABELS = {
   'PS5': 'PS5',
@@ -14,10 +14,10 @@ let inventory = {};
 let currentPlatform = 'ALL';
 let searchQuery = '';
 let exchangeRate = 6.96;
-let cart = []; // { id, nombre, platform, precioUnitario, cantidad }
+// cart item: { id, nombre, platform, precioUsd, extraBob, cantidad }
+let cart = [];
 let cartOpen = false;
 
-// DOM
 const tabsEl = document.getElementById('tabs');
 const contentEl = document.getElementById('content');
 const searchInput = document.getElementById('searchInput');
@@ -33,17 +33,27 @@ const cartItemsEl = document.getElementById('cartItems');
 const cartTotalEl = document.getElementById('cartTotal');
 const cartCountLabel = document.getElementById('cartCountLabel');
 
-// Load rate from localStorage
 const savedRate = localStorage.getItem('usd_bob_rate');
 if (savedRate) {
   exchangeRate = parseFloat(savedRate) || 6.96;
   rateInput.value = exchangeRate;
 }
 
-// Load cart from localStorage
 try {
   const savedCart = localStorage.getItem('inventario_cart');
-  if (savedCart) cart = JSON.parse(savedCart);
+  if (savedCart) {
+    cart = JSON.parse(savedCart).map(function (c) {
+      // migrate old cart shape if needed
+      return {
+        id: c.id,
+        nombre: c.nombre,
+        platform: c.platform,
+        precioUsd: c.precioUsd != null ? c.precioUsd : (c.precioUnitario != null ? c.precioUnitario : 0),
+        extraBob: c.extraBob != null ? c.extraBob : 0,
+        cantidad: c.cantidad != null ? c.cantidad : 1
+      };
+    });
+  }
 } catch (_) {
   cart = [];
 }
@@ -57,7 +67,18 @@ function makeCartId(nombre, platform) {
   return platform + '::' + nombre;
 }
 
-// ========== Data ==========
+function baseBob(usd) {
+  return (usd || 0) * exchangeRate;
+}
+
+function unitBob(item) {
+  return baseBob(item.precioUsd) + (item.extraBob || 0);
+}
+
+function lineTotalBob(item) {
+  return unitBob(item) * (item.cantidad || 0);
+}
+
 async function loadInventory() {
   try {
     const res = await fetch('inventory.json');
@@ -72,21 +93,21 @@ async function loadInventory() {
   }
 }
 
-// ========== Tabs ==========
 function renderTabs() {
-  const totalItems = Object.values(inventory).reduce((s, arr) => s + arr.length, 0);
-  let html = '<button class="tab ' + (currentPlatform === 'ALL' ? 'active' : '') + '" data-platform="ALL">Todos <span class="count">(' + totalItems + ')</span></button>';
+  const totalItems = Object.values(inventory).reduce(function (s, arr) { return s + arr.length; }, 0);
+  var html = '<button class="tab ' + (currentPlatform === 'ALL' ? 'active' : '') + '" data-platform="ALL">Todos <span class="count">(' + totalItems + ')</span></button>';
 
-  for (const p of PLATFORM_ORDER) {
-    const items = inventory[p] || [];
+  for (var i = 0; i < PLATFORM_ORDER.length; i++) {
+    var p = PLATFORM_ORDER[i];
+    var items = inventory[p] || [];
     if (items.length === 0 && p === 'ACCESORIOS') continue;
-    const label = PLATFORM_LABELS[p] || p;
+    var label = PLATFORM_LABELS[p] || p;
     html += '<button class="tab ' + (currentPlatform === p ? 'active' : '') + '" data-platform="' + p + '">' + label + ' <span class="count">(' + items.length + ')</span></button>';
   }
   tabsEl.innerHTML = html;
 
-  tabsEl.querySelectorAll('.tab').forEach(btn => {
-    btn.addEventListener('click', () => {
+  tabsEl.querySelectorAll('.tab').forEach(function (btn) {
+    btn.addEventListener('click', function () {
       currentPlatform = btn.dataset.platform;
       renderTabs();
       renderContent();
@@ -94,16 +115,15 @@ function renderTabs() {
   });
 }
 
-// ========== Render ==========
 function formatPrice(usd) {
   if (usd == null || isNaN(usd)) return '<span class="no-price">—</span>';
-  const bob = (usd * exchangeRate).toFixed(0);
+  var bob = (usd * exchangeRate).toFixed(0);
   return '<div class="price-usd">$' + usd.toFixed(0) + '</div><div class="price-bob">Bs ' + bob + '</div>';
 }
 
 function highlightText(text, query) {
   if (!query) return escapeHtml(text);
-  const regex = new RegExp('(' + escapeRegex(query) + ')', 'gi');
+  var regex = new RegExp('(' + escapeRegex(query) + ')', 'gi');
   return escapeHtml(text).replace(regex, '<span class="highlight">$1</span>');
 }
 
@@ -121,24 +141,24 @@ function escapeRegex(str) {
 
 function filterItems(items, query) {
   if (!query) return items;
-  const q = query.toLowerCase().trim();
-  return items.filter(item => item.nombre.toLowerCase().includes(q));
+  var q = query.toLowerCase().trim();
+  return items.filter(function (item) { return item.nombre.toLowerCase().includes(q); });
 }
 
 function isInCart(nombre, platform) {
-  const id = makeCartId(nombre, platform);
-  return cart.some(c => c.id === id);
+  var id = makeCartId(nombre, platform);
+  return cart.some(function (c) { return c.id === id; });
 }
 
 function renderGameCard(item, platform) {
-  const qtyClass = item.cantidad > 0 ? 'has-stock' : 'no-stock';
-  const outClass = item.cantidad === 0 ? 'out-of-stock' : '';
-  const platformLabel = currentPlatform === 'ALL' ? '<div class="game-platform">' + (PLATFORM_LABELS[platform] || platform) + '</div>' : '';
-  const inCart = isInCart(item.nombre, platform);
-  const addBtnClass = inCart ? 'btn-add in-cart' : 'btn-add';
-  const addBtnLabel = inCart ? '✓' : '+';
-  const addBtnTitle = inCart ? 'Ya en el carrito' : 'Agregar al carrito';
-  const precioAttr = item.precio_unitario != null ? String(item.precio_unitario) : '';
+  var qtyClass = item.cantidad > 0 ? 'has-stock' : 'no-stock';
+  var outClass = item.cantidad === 0 ? 'out-of-stock' : '';
+  var platformLabel = currentPlatform === 'ALL' ? '<div class="game-platform">' + (PLATFORM_LABELS[platform] || platform) + '</div>' : '';
+  var inCart = isInCart(item.nombre, platform);
+  var addBtnClass = inCart ? 'btn-add in-cart' : 'btn-add';
+  var addBtnLabel = inCart ? '✓' : '+';
+  var addBtnTitle = inCart ? 'Ya en el carrito' : 'Agregar al carrito';
+  var precioAttr = item.precio_unitario != null ? String(item.precio_unitario) : '';
 
   return (
     '<article class="game-card ' + outClass + '">' +
@@ -156,40 +176,41 @@ function renderGameCard(item, platform) {
 }
 
 function renderContent() {
-  let html = '';
-  let totalShown = 0;
+  var html = '';
+  var totalShown = 0;
 
   if (currentPlatform === 'ALL') {
-    for (const p of PLATFORM_ORDER) {
-      const items = filterItems(inventory[p] || [], searchQuery);
+    for (var i = 0; i < PLATFORM_ORDER.length; i++) {
+      var p = PLATFORM_ORDER[i];
+      var items = filterItems(inventory[p] || [], searchQuery);
       if (items.length === 0) continue;
       totalShown += items.length;
       html += '<div class="section-title">' + (PLATFORM_LABELS[p] || p) + ' (' + items.length + ')</div>';
       html += '<div class="game-list">';
-      items.sort((a, b) => {
+      items.sort(function (a, b) {
         if (a.cantidad > 0 && b.cantidad === 0) return -1;
         if (a.cantidad === 0 && b.cantidad > 0) return 1;
         return a.nombre.localeCompare(b.nombre);
       });
-      for (const item of items) {
-        html += renderGameCard(item, p);
+      for (var j = 0; j < items.length; j++) {
+        html += renderGameCard(items[j], p);
       }
       html += '</div>';
     }
   } else {
-    const items = filterItems(inventory[currentPlatform] || [], searchQuery);
-    totalShown = items.length;
-    if (items.length === 0) {
+    var items2 = filterItems(inventory[currentPlatform] || [], searchQuery);
+    totalShown = items2.length;
+    if (items2.length === 0) {
       html = '<div class="empty-state"><div class="icon">🔍</div>No se encontraron juegos</div>';
     } else {
-      items.sort((a, b) => {
+      items2.sort(function (a, b) {
         if (a.cantidad > 0 && b.cantidad === 0) return -1;
         if (a.cantidad === 0 && b.cantidad > 0) return 1;
         return a.nombre.localeCompare(b.nombre);
       });
       html += '<div class="game-list">';
-      for (const item of items) {
-        html += renderGameCard(item, currentPlatform);
+      for (var k = 0; k < items2.length; k++) {
+        html += renderGameCard(items2[k], currentPlatform);
       }
       html += '</div>';
     }
@@ -204,24 +225,26 @@ function renderContent() {
   contentEl.innerHTML = html;
   updateStats(totalShown);
 
-  contentEl.querySelectorAll('.btn-add').forEach(btn => {
-    btn.addEventListener('click', (e) => {
+  contentEl.querySelectorAll('.btn-add').forEach(function (btn) {
+    btn.addEventListener('click', function (e) {
       e.stopPropagation();
-      const nombre = btn.dataset.nombre;
-      const platform = btn.dataset.platform;
-      const precioRaw = btn.dataset.precio;
-      const precio = precioRaw === '' || precioRaw == null ? null : parseFloat(precioRaw);
+      var nombre = btn.dataset.nombre;
+      var platform = btn.dataset.platform;
+      var precioRaw = btn.dataset.precio;
+      var precio = precioRaw === '' || precioRaw == null ? null : parseFloat(precioRaw);
       addToCart(nombre, platform, precio);
     });
   });
 }
 
 function updateStats(shown) {
-  let totalGames = 0;
-  let totalUnits = 0;
-  for (const items of Object.values(inventory)) {
+  var totalGames = 0;
+  var totalUnits = 0;
+  var vals = Object.values(inventory);
+  for (var i = 0; i < vals.length; i++) {
+    var items = vals[i];
     totalGames += items.length;
-    totalUnits += items.reduce((s, i) => s + (i.cantidad || 0), 0);
+    totalUnits += items.reduce(function (s, it) { return s + (it.cantidad || 0); }, 0);
   }
   if (shown != null && searchQuery) {
     statsEl.textContent = shown + ' resultados · ' + totalUnits + ' unidades en total';
@@ -230,10 +253,9 @@ function updateStats(shown) {
   }
 }
 
-// ========== Cart ==========
-function addToCart(nombre, platform, precioUnitario) {
-  const id = makeCartId(nombre, platform);
-  const existing = cart.find(c => c.id === id);
+function addToCart(nombre, platform, precioUsd) {
+  var id = makeCartId(nombre, platform);
+  var existing = cart.find(function (c) { return c.id === id; });
   if (existing) {
     openCart();
     return;
@@ -242,34 +264,21 @@ function addToCart(nombre, platform, precioUnitario) {
     id: id,
     nombre: nombre,
     platform: platform,
-    precioUnitario: precioUnitario != null && !isNaN(precioUnitario) ? precioUnitario : 0,
+    precioUsd: precioUsd != null && !isNaN(precioUsd) ? precioUsd : 0,
+    extraBob: 0,
     cantidad: 1
   });
   saveCart();
   renderContent();
   cartFab.classList.add('pulse');
-  setTimeout(() => cartFab.classList.remove('pulse'), 400);
+  setTimeout(function () { cartFab.classList.remove('pulse'); }, 400);
 }
 
 function removeFromCart(id) {
-  cart = cart.filter(c => c.id !== id);
+  cart = cart.filter(function (c) { return c.id !== id; });
   saveCart();
   renderCartItems();
   renderContent();
-}
-
-function updateCartItem(id, field, value) {
-  const item = cart.find(c => c.id === id);
-  if (!item) return;
-  if (field === 'cantidad') {
-    const n = parseInt(value, 10);
-    item.cantidad = isNaN(n) || n < 1 ? 1 : n;
-  } else if (field === 'precioUnitario') {
-    const n = parseFloat(value);
-    item.precioUnitario = isNaN(n) || n < 0 ? 0 : n;
-  }
-  saveCart();
-  renderCartItems();
 }
 
 function clearCart() {
@@ -282,18 +291,27 @@ function clearCart() {
 }
 
 function getCartTotals() {
-  let totalUsd = 0;
-  let totalItems = 0;
-  for (const c of cart) {
-    totalUsd += (c.precioUnitario || 0) * (c.cantidad || 0);
-    totalItems += c.cantidad || 0;
+  var totalBase = 0;
+  var totalExtra = 0;
+  var totalItems = 0;
+  for (var i = 0; i < cart.length; i++) {
+    var c = cart[i];
+    var qty = c.cantidad || 0;
+    totalBase += baseBob(c.precioUsd) * qty;
+    totalExtra += (c.extraBob || 0) * qty;
+    totalItems += qty;
   }
-  return { totalUsd: totalUsd, totalItems: totalItems, totalBob: totalUsd * exchangeRate };
+  return {
+    totalBase: totalBase,
+    totalExtra: totalExtra,
+    totalFinal: totalBase + totalExtra,
+    totalItems: totalItems
+  };
 }
 
 function updateCartUI() {
-  const totals = getCartTotals();
-  const totalItems = totals.totalItems;
+  var totals = getCartTotals();
+  var totalItems = totals.totalItems;
   if (totalItems > 0) {
     cartBadge.textContent = totalItems > 99 ? '99+' : String(totalItems);
     cartBadge.classList.remove('hidden');
@@ -307,11 +325,19 @@ function updateCartUI() {
   }
 }
 
+function applyLiveTotals() {
+  var totals = getCartTotals();
+  var elBase = cartTotalEl.querySelector('[data-total="base"]');
+  var elExtra = cartTotalEl.querySelector('[data-total="extra"]');
+  var elFinal = cartTotalEl.querySelector('[data-total="final"]');
+  if (elBase) elBase.textContent = 'Bs ' + totals.totalBase.toFixed(0);
+  if (elExtra) elExtra.textContent = 'Bs ' + totals.totalExtra.toFixed(0);
+  if (elFinal) elFinal.textContent = 'Bs ' + totals.totalFinal.toFixed(0);
+}
+
 function renderCartItems() {
   updateCartUI();
-  const totals = getCartTotals();
-  const totalUsd = totals.totalUsd;
-  const totalBob = totals.totalBob;
+  var totals = getCartTotals();
 
   if (cart.length === 0) {
     cartItemsEl.innerHTML = '<div class="cart-empty"><div class="icon">🛒</div><p>El carrito está vacío</p><p class="hint">Toca el botón + en un juego para agregarlo</p></div>';
@@ -319,71 +345,103 @@ function renderCartItems() {
     return;
   }
 
-  let html = '';
-  for (const item of cart) {
-    const subUsd = (item.precioUnitario || 0) * (item.cantidad || 0);
-    const subBob = subUsd * exchangeRate;
-    const platLabel = PLATFORM_LABELS[item.platform] || item.platform;
+  var html = '';
+  for (var i = 0; i < cart.length; i++) {
+    var item = cart[i];
+    var base = baseBob(item.precioUsd);
+    var unit = unitBob(item);
+    var line = lineTotalBob(item);
+    var platLabel = PLATFORM_LABELS[item.platform] || item.platform;
+
     html +=
       '<div class="cart-item" data-id="' + escapeHtml(item.id) + '">' +
         '<div class="cart-item-top">' +
           '<div class="cart-item-info">' +
             '<div class="cart-item-name">' + escapeHtml(item.nombre) + '</div>' +
-            '<div class="cart-item-platform">' + escapeHtml(platLabel) + '</div>' +
+            '<div class="cart-item-platform">' + escapeHtml(platLabel) +
+              ' · $' + Number(item.precioUsd || 0).toFixed(0) +
+              ' → Bs ' + base.toFixed(0) +
+            '</div>' +
           '</div>' +
           '<button class="btn-remove" data-id="' + escapeHtml(item.id) + '" title="Eliminar" aria-label="Eliminar">✕</button>' +
         '</div>' +
         '<div class="cart-item-controls">' +
-          '<label class="ctrl"><span>Cant.</span><input type="number" class="cart-qty" min="1" step="1" value="' + item.cantidad + '" data-id="' + escapeHtml(item.id) + '" data-field="cantidad" /></label>' +
-          '<label class="ctrl"><span>Precio $</span><input type="number" class="cart-price" min="0" step="0.01" value="' + item.precioUnitario + '" data-id="' + escapeHtml(item.id) + '" data-field="precioUnitario" /></label>' +
-          '<div class="cart-subtotal"><div class="sub-usd">$' + subUsd.toFixed(2) + '</div><div class="sub-bob">Bs ' + subBob.toFixed(0) + '</div></div>' +
+          '<label class="ctrl"><span>Cant.</span>' +
+            '<input type="number" class="cart-qty" min="1" step="1" value="' + item.cantidad + '" data-id="' + escapeHtml(item.id) + '" data-field="cantidad" />' +
+          '</label>' +
+          '<label class="ctrl"><span>+ Bs / u</span>' +
+            '<input type="number" class="cart-extra" min="0" step="1" value="' + (item.extraBob || 0) + '" data-id="' + escapeHtml(item.id) + '" data-field="extraBob" />' +
+          '</label>' +
+          '<div class="cart-subtotal">' +
+            '<div class="sub-unit">Bs ' + unit.toFixed(0) + ' /u</div>' +
+            '<div class="sub-bob">Bs ' + line.toFixed(0) + '</div>' +
+          '</div>' +
         '</div>' +
       '</div>';
   }
   cartItemsEl.innerHTML = html;
 
   cartTotalEl.innerHTML =
-    '<div class="total-row"><span>Total</span><div class="total-amounts"><div class="total-usd">$' + totalUsd.toFixed(2) + '</div><div class="total-bob">Bs ' + totalBob.toFixed(0) + '</div></div></div>' +
+    '<div class="total-breakdown">' +
+      '<div class="total-line"><span>Precio total</span><strong data-total="base">Bs ' + totals.totalBase.toFixed(0) + '</strong></div>' +
+      '<div class="total-line"><span>Precio añadido</span><strong data-total="extra">Bs ' + totals.totalExtra.toFixed(0) + '</strong></div>' +
+      '<div class="total-line total-final"><span>Total a cobrar</span><strong data-total="final">Bs ' + totals.totalFinal.toFixed(0) + '</strong></div>' +
+    '</div>' +
     '<button class="btn-clear-cart" id="btnClearCart">Vaciar carrito</button>';
 
-  cartItemsEl.querySelectorAll('.btn-remove').forEach(btn => {
-    btn.addEventListener('click', () => removeFromCart(btn.dataset.id));
+  cartItemsEl.querySelectorAll('.btn-remove').forEach(function (btn) {
+    btn.addEventListener('click', function () { removeFromCart(btn.dataset.id); });
   });
-  cartItemsEl.querySelectorAll('.cart-qty, .cart-price').forEach(input => {
-    input.addEventListener('change', () => {
-      updateCartItem(input.dataset.id, input.dataset.field, input.value);
-    });
-    input.addEventListener('input', () => {
-      const id = input.dataset.id;
-      const field = input.dataset.field;
-      const item = cart.find(c => c.id === id);
+
+  cartItemsEl.querySelectorAll('.cart-qty, .cart-extra').forEach(function (input) {
+    input.addEventListener('input', function () {
+      var id = input.dataset.id;
+      var field = input.dataset.field;
+      var item = cart.find(function (c) { return c.id === id; });
       if (!item) return;
+
       if (field === 'cantidad') {
-        const n = parseInt(input.value, 10);
+        var n = parseInt(input.value, 10);
         if (!isNaN(n) && n >= 1) item.cantidad = n;
-      } else {
-        const n = parseFloat(input.value);
-        if (!isNaN(n) && n >= 0) item.precioUnitario = n;
+      } else if (field === 'extraBob') {
+        var e = parseFloat(input.value);
+        if (!isNaN(e) && e >= 0) item.extraBob = e;
+        else if (input.value === '' || input.value === '-') item.extraBob = 0;
       }
-      const row = input.closest('.cart-item');
+
+      var row = input.closest('.cart-item');
       if (row) {
-        const subUsd = (item.precioUnitario || 0) * (item.cantidad || 0);
-        const subBob = subUsd * exchangeRate;
-        const subEl = row.querySelector('.cart-subtotal');
+        var unit = unitBob(item);
+        var line = lineTotalBob(item);
+        var subEl = row.querySelector('.cart-subtotal');
         if (subEl) {
-          subEl.innerHTML = '<div class="sub-usd">$' + subUsd.toFixed(2) + '</div><div class="sub-bob">Bs ' + subBob.toFixed(0) + '</div>';
+          subEl.innerHTML = '<div class="sub-unit">Bs ' + unit.toFixed(0) + ' /u</div><div class="sub-bob">Bs ' + line.toFixed(0) + '</div>';
         }
       }
-      const t = getCartTotals();
-      const totalRow = cartTotalEl.querySelector('.total-amounts');
-      if (totalRow) {
-        totalRow.innerHTML = '<div class="total-usd">$' + t.totalUsd.toFixed(2) + '</div><div class="total-bob">Bs ' + t.totalBob.toFixed(0) + '</div>';
+      applyLiveTotals();
+      saveCart();
+    });
+
+    input.addEventListener('change', function () {
+      var id = input.dataset.id;
+      var field = input.dataset.field;
+      var item = cart.find(function (c) { return c.id === id; });
+      if (!item) return;
+      if (field === 'cantidad') {
+        var n = parseInt(input.value, 10);
+        item.cantidad = isNaN(n) || n < 1 ? 1 : n;
+        input.value = item.cantidad;
+      } else if (field === 'extraBob') {
+        var e = parseFloat(input.value);
+        item.extraBob = isNaN(e) || e < 0 ? 0 : e;
+        input.value = item.extraBob;
       }
       saveCart();
+      renderCartItems();
     });
   });
 
-  const clearBtn = document.getElementById('btnClearCart');
+  var clearBtn = document.getElementById('btnClearCart');
   if (clearBtn) clearBtn.addEventListener('click', clearCart);
 }
 
@@ -407,14 +465,13 @@ function toggleCart() {
   else openCart();
 }
 
-// ========== Events ==========
-searchInput.addEventListener('input', () => {
+searchInput.addEventListener('input', function () {
   searchQuery = searchInput.value;
   clearSearchBtn.classList.toggle('hidden', !searchQuery);
   renderContent();
 });
 
-clearSearchBtn.addEventListener('click', () => {
+clearSearchBtn.addEventListener('click', function () {
   searchInput.value = '';
   searchQuery = '';
   clearSearchBtn.classList.add('hidden');
@@ -422,14 +479,14 @@ clearSearchBtn.addEventListener('click', () => {
   searchInput.focus();
 });
 
-rateInput.addEventListener('change', () => {
+rateInput.addEventListener('change', function () {
   exchangeRate = parseFloat(rateInput.value) || 6.96;
   localStorage.setItem('usd_bob_rate', exchangeRate);
   renderContent();
   if (cartOpen) renderCartItems();
 });
 
-rateInput.addEventListener('input', () => {
+rateInput.addEventListener('input', function () {
   exchangeRate = parseFloat(rateInput.value) || 6.96;
   localStorage.setItem('usd_bob_rate', exchangeRate);
   renderContent();
@@ -440,31 +497,28 @@ cartFab.addEventListener('click', toggleCart);
 cartOverlay.addEventListener('click', closeCart);
 document.getElementById('cartClose').addEventListener('click', closeCart);
 
-// ========== PWA Install ==========
-let deferredPrompt = null;
+var deferredPrompt = null;
 
-window.addEventListener('beforeinstallprompt', (e) => {
+window.addEventListener('beforeinstallprompt', function (e) {
   e.preventDefault();
   deferredPrompt = e;
   installBtn.classList.remove('hidden');
 });
 
-installBtn.addEventListener('click', async () => {
+installBtn.addEventListener('click', async function () {
   if (!deferredPrompt) return;
   deferredPrompt.prompt();
-  const { outcome } = await deferredPrompt.userChoice;
-  if (outcome === 'accepted') {
+  var result = await deferredPrompt.userChoice;
+  if (result.outcome === 'accepted') {
     installBtn.classList.add('hidden');
   }
   deferredPrompt = null;
 });
 
-// Service Worker
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch(err => console.log('SW failed', err));
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function (err) { console.log('SW failed', err); });
   });
 }
 
-// Init
 loadInventory();

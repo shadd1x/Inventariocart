@@ -608,6 +608,7 @@ body.cart-open { overflow: hidden; }
 
 .total-amounts { text-align: right; }
 
+/* legacy */
 .total-usd {
   font-size: 1.35rem;
   font-weight: 800;
@@ -646,4 +647,52 @@ body.cart-open { overflow: hidden; }
 ::-webkit-scrollbar-thumb {
   background: var(--surface2);
   border-radius: 3px;
+}
+
+
+.cart-subtotal .sub-unit {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.cart-subtotal .sub-bob {
+  font-weight: 700;
+  color: var(--accent);
+  font-size: 0.95rem;
+}
+
+.total-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.total-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.95rem;
+  color: var(--text-muted);
+}
+
+.total-line strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.total-line.total-final {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--surface2);
+  font-size: 1.05rem;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.total-line.total-final strong {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--accent);
 }
